@@ -23,7 +23,7 @@ trial, no credit card required. See the
 - Question answering about web page content
 - Structured data extraction from web pages
 - HTML content retrieval with JavaScript rendering
-- Plain text extraction from web pages
+- Main page content as Markdown
 - CSS selector-based content extraction
 - Google search results (SERP) as parsed JSON, from a chosen location and up to 5 pages per call
 - Structured JSON for any public web page from its normal URL
@@ -179,7 +179,7 @@ Ask questions about web page content.
     "timeout": 25000,
     "js": true,
     "js_timeout": 2000,
-    "wait_for": ".content-loaded",
+    "wait_for": "p",
     "proxy": "datacenter",
     "country": "us"
   }
@@ -243,7 +243,7 @@ Get the full HTML of a web page with JavaScript rendering.
     "url": "https://example.com",
     "js": true,
     "timeout": 25000,
-    "wait_for": "#content-loaded"
+    "wait_for": "p"
   }
 }
 ```
@@ -283,7 +283,7 @@ Example response:
   "content": [
     {
       "type": "text",
-      "text": "{\"title\":\"Example Domain\",\"description\":\"\",\"content\":\"# Example Domain\\n\\nThis domain is for use in illustrative examples in documents...\"}"
+      "text": "{\"title\":\"Example Domain\",\"description\":null,\"content\":\"This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\\n\\n...\"}"
     }
   ]
 }

@@ -14,7 +14,10 @@ All notable changes to `webscraping-ai-mcp` are documented in this file.
 - `timeout` is limited to 1–25000 ms (the API caps larger values at 25000; the description used to say 30000) and `js_timeout` to 1–20000 ms, as on the hosted server. Out-of-range values are rejected before any request is made. `WEBSCRAPING_AI_DEFAULT_TIMEOUT`/`WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT` values above those limits are lowered to 25000/20000, and non-numeric or non-positive values fall back to 15000/2000.
 - `webscraping_ai_data`'s `country` no longer claims a fixed `us` default: Indeed country sites (e.g. `uk.indeed.com`) use that site's country, and some dedicated parsers ignore it.
 - README: `/data` lists the retryable, uncharged 500 `timeout`/`ai_unavailable` errors and its example shows type `book` and currency `£`; examples use `"timeout": 25000`; `hk`/`tr` added to the country list; the `webscraping_ai_text` and `webscraping_ai_selected` example responses show what the tools' default formats return (`text_format: json` and `{"html": ...}`).
+- Tool descriptions match the hosted server: `webscraping_ai_text` says tables come through as plain text, `webscraping_ai_selected_multiple` links to https://webscraping.ai/docs#selected-multiple, and `js_script` notes that only `webscraping_ai_html` runs it.
+- README: `webscraping_ai_text` is described as Markdown (not "visible text"); the `selected`/`selected_multiple` examples use `title`/`p` on example.com and show inner HTML and an array of arrays; the error section no longer claims automatic retries or rate-limit backoff and shows the real error format. The stale, unshipped `openapi.yml` copy is removed.
 - Dev smoke script: `webscraping_ai_data` on a site without a dedicated parser also accepts a 500 `ai_unavailable`.
+- Dev smoke script: `selected`/`selected_multiple` use `title` and `p` on example.com, which no longer has an `<h1>`.
 
 ## 1.4.0 — 2026-10-26
 

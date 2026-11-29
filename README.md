@@ -263,7 +263,7 @@ Example response:
 
 ### 4. Text Tool (`webscraping_ai_text`)
 
-Extract the visible text content from a web page.
+Get a web page's main content as Markdown, with boilerplate stripped and structure (headings, lists, links) kept; tables come through as plain text.
 
 ```json
 {
@@ -298,7 +298,7 @@ Extract content from a specific element using a CSS selector.
   "name": "webscraping_ai_selected",
   "arguments": {
     "url": "https://example.com",
-    "selector": "div.main-content",
+    "selector": "title",
     "js": true,
     "timeout": 25000
   }
@@ -312,7 +312,7 @@ Example response:
   "content": [
     {
       "type": "text",
-      "text": "{\"html\":\"<div class=\\\"main-content\\\">This is the main content of the page.</div>\"}"
+      "text": "{\"html\":\"Example Domain\"}"
     }
   ]
 }
@@ -327,7 +327,7 @@ Extract content from multiple elements using CSS selectors.
   "name": "webscraping_ai_selected_multiple",
   "arguments": {
     "url": "https://example.com",
-    "selectors": ["div.header", "div.product-list", "div.footer"],
+    "selectors": ["title", "p"],
     "js": true,
     "timeout": 25000
   }
@@ -341,11 +341,7 @@ Example response:
   "content": [
     {
       "type": "text",
-      "text": [
-        "<div class=\"header\">Header content</div>",
-        "<div class=\"product-list\">Product list content</div>",
-        "<div class=\"footer\">Footer content</div>"
-      ]
+      "text": "[\n  [\n    \"Example Domain\",\n    \"This domain is ... monitoring purposes.\"\n  ]\n]"
     }
   ]
 }
@@ -568,16 +564,11 @@ The following options can be used with all scraping tools (not with `webscraping
 - `device`: Type of device emulation. Supported values: desktop, mobile, tablet
 - `error_on_404`: Return error on 404 HTTP status on the target page (false by default)
 - `error_on_redirect`: Return error on redirect on the target page (false by default)
-- `js_script`: Custom JavaScript code to execute on the target page
+- `js_script`: Custom JavaScript code to execute on the target page. Only `webscraping_ai_html` runs it; the other tools ignore it.
 
 ## Error Handling
 
-The server provides robust error handling:
-
-- Automatic retries for transient errors
-- Rate limit handling with backoff
-- Detailed error messages
-- Network resilience
+Failed requests are not retried. The tool returns a result with `isError: true` whose text is a JSON object with the HTTP status (`status_code`, `status_message`) and the API's error response (`body`). A 429 means too many concurrent requests for your plan; `WEBSCRAPING_AI_CONCURRENCY_LIMIT` caps how many requests the server sends at once.
 
 Example error response:
 
@@ -586,7 +577,7 @@ Example error response:
   "content": [
     {
       "type": "text",
-      "text": "API Error: 429 Too Many Requests"
+      "text": "{\"message\":\"API Error\",\"status_code\":429,\"status_message\":\"Too Many Requests\",\"body\":{\"message\":\"Too many concurrent requests, wait or upgrade your plan. Your current limit is 2.\"}}"
     }
   ],
   "isError": true

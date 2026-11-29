@@ -255,7 +255,7 @@ const commonOptionsSchema = {
   device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Type of device emulation.'),
   error_on_404: z.boolean().optional().describe('Return error on 404 HTTP status on the target page (false by default).'),
   error_on_redirect: z.boolean().optional().describe('Return error on redirect on the target page (false by default).'),
-  js_script: z.string().optional().describe('Custom JavaScript code to execute on the target page.')
+  js_script: z.string().optional().describe('Custom JavaScript code to execute on the target page. Only webscraping_ai_html runs it; the other tools ignore it.')
 };
 
 // Define and register tools
@@ -336,7 +336,7 @@ server.registerTool(
   'webscraping_ai_text',
   toolConfig(
     'Get Page Text',
-    "Get a web page's main content as Markdown, with boilerplate stripped and structure (headings, lists, tables, links) kept. " +
+    "Get a web page's main content as Markdown, with boilerplate stripped and structure (headings, lists, links) kept; tables come through as plain text. " +
       'Best for reading a page or passing it to an LLM. API docs: https://webscraping.ai/docs#text',
     {
       url: z.string().describe('URL of the target page.'),
@@ -391,7 +391,7 @@ server.registerTool(
   'webscraping_ai_selected_multiple',
   toolConfig(
     'Get Multiple Selected Elements HTML',
-    'Get the HTML of all page elements matching a list of CSS selectors. API docs: https://webscraping.ai/docs#selected',
+    'Get the HTML of all page elements matching a list of CSS selectors. API docs: https://webscraping.ai/docs#selected-multiple',
     {
       url: z.string().describe('URL of the target page.'),
       selectors: z.array(z.string()).describe('Array of CSS selectors to extract content for.'),

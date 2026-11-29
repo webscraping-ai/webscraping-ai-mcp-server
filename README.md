@@ -328,7 +328,7 @@ Extract content from multiple elements using CSS selectors.
   "arguments": {
     "url": "https://example.com",
     "selectors": ["title", "p"],
-    "js": true,
+    "js": false,
     "timeout": 25000
   }
 }
@@ -346,6 +346,8 @@ Example response:
   ]
 }
 ```
+
+With `js: false` the page has one `<p>`. With JavaScript on, example.com adds five translated paragraphs, so `p` matches six elements. The API currently returns all matches in one inner array; the API spec documents one array per selector.
 
 ### 7. SERP Tool (`webscraping_ai_serp`)
 

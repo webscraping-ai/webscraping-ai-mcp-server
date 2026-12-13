@@ -65,7 +65,8 @@ describe('stdio server against a local API stub', () => {
   const requests = [];
 
   beforeAll(async () => {
-    stub = http.createServer((req, res) => {
+    // Large enough for /ai/* requests at the input caps.
+    stub = http.createServer({ maxHeaderSize: 1024 * 1024 }, (req, res) => {
       requests.push(req.url);
       const path = new URL(req.url, 'http://stub').pathname;
       res.setHeader('Content-Type', 'application/json');
@@ -93,6 +94,11 @@ describe('stdio server against a local API stub', () => {
       }
       else if (path === '/selected-multiple')
         res.end(JSON.stringify([['<h1>Title</h1>'], ['<p>Body</p>']]));
+      else if (path === '/ai/question') {
+        res.setHeader('Content-Type', 'text/plain');
+        res.end('An answer');
+      }
+      else if (path === '/ai/fields') res.end(JSON.stringify({ result: { title: 'Title' } }));
       else {
         res.statusCode = 404;
         res.end(JSON.stringify({ message: 'not found' }));
@@ -540,6 +546,87 @@ describe('stdio server against a local API stub', () => {
     }
     if (!(outcome instanceof Error)) expect(outcome.isError).toBe(true);
     expect(requests.length).toBe(before);
+  });
+
+  // Calls a tool and reports whether it was rejected and how many requests it sent.
+  const callCounted = async (name, args) => {
+    const before = requests.length;
+    let outcome;
+    try {
+      outcome = await client.callTool({ name, arguments: args });
+    } catch (err) {
+      outcome = err;
+    }
+    const rejected = outcome instanceof Error || outcome.isError === true;
+    return { rejected, sent: requests.length - before };
+  };
+
+  const fieldsOf = (count, keyLength, valueLength) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        String(i).padStart(keyLength, 'k'),
+        'v'.repeat(valueLength),
+      ])
+    );
+
+  test('question and fields advertise the API input caps; every url names the private-address 400', async () => {
+    const { tools } = await client.listTools();
+    const question = tools.find((t) => t.name === 'webscraping_ai_question').inputSchema.properties.question;
+    expect(question).toMatchObject({ type: 'string', maxLength: 10000 });
+    expect(question.description).toContain('At most 10,000 characters');
+
+    const fields = tools.find((t) => t.name === 'webscraping_ai_fields').inputSchema.properties.fields;
+    expect(fields).toMatchObject({
+      type: 'object',
+      maxProperties: 50,
+      propertyNames: { maxLength: 100 },
+      additionalProperties: { type: 'string', maxLength: 1000 },
+    });
+    expect(fields.description).toBe(
+      'Object mapping each output key to a plain-language instruction describing what to extract for it ' +
+        '(at most 50 fields; keys up to 100 characters, instructions up to 1,000).'
+    );
+
+    const withUrl = tools.filter((t) => t.inputSchema.properties.url);
+    expect(withUrl).toHaveLength(7);
+    for (const tool of withUrl)
+      expect(tool.inputSchema.properties.url.description).toMatch(
+        /private or internal address .*refused with a 400 and not charged\./
+      );
+  });
+
+  test.each([
+    ['a question over 10,000 characters', 'webscraping_ai_question', { question: 'q'.repeat(10001) }],
+    ['more than 50 fields', 'webscraping_ai_fields', { fields: fieldsOf(51, 3, 5) }],
+    ['a field key over 100 characters', 'webscraping_ai_fields', { fields: fieldsOf(1, 101, 5) }],
+    ['a field instruction over 1,000 characters', 'webscraping_ai_fields', { fields: fieldsOf(1, 3, 1001) }],
+  ])('rejects %s without calling the API', async (_label, name, args) => {
+    const { rejected, sent } = await callCounted(name, { url: 'https://example.com', ...args });
+    expect(rejected).toBe(true);
+    expect(sent).toBe(0);
+  });
+
+  test('question at exactly 10,000 characters is sent', async () => {
+    const { rejected, sent } = await callCounted('webscraping_ai_question', {
+      url: 'https://example.com',
+      question: 'q'.repeat(10000),
+    });
+    expect(rejected).toBe(false);
+    expect(sent).toBe(1);
+    expect(lastRequest().pathname).toBe('/ai/question');
+    expect(lastRequest().searchParams.get('question')).toHaveLength(10000);
+  });
+
+  test('fields at exactly the caps (50 fields, 100-char keys, 1,000-char instructions) are sent', async () => {
+    const fields = fieldsOf(50, 100, 1000);
+    const { rejected, sent } = await callCounted('webscraping_ai_fields', {
+      url: 'https://example.com',
+      fields,
+    });
+    expect(rejected).toBe(false);
+    expect(sent).toBe(1);
+    expect(lastRequest().pathname).toBe('/ai/fields');
+    expect(JSON.parse(lastRequest().searchParams.get('fields'))).toEqual(fields);
   });
 
   test('selected_multiple sends selectors as repeated keys', async () => {

@@ -50,8 +50,8 @@ class WebScrapingAIClient {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
-      // The API reads repeated keys (selectors=h1&selectors=p); axios's default
-      // selectors[]=... is silently ignored and /selected-multiple returns [[]].
+      // Arrays go out as repeated keys (selectors=h1&selectors=p), the form the
+      // API docs show, instead of axios's default selectors[]=....
       paramsSerializer: { indexes: null },
     });
 
@@ -258,6 +258,18 @@ const commonOptionsSchema = {
   js_script: z.string().optional().describe('Custom JavaScript code to execute on the target page. Only webscraping_ai_html runs it; the other tools ignore it.')
 };
 
+const urlSchema = z.string().describe(
+  'URL of the target page. A URL that points to a private or internal address (loopback, private networks, ' +
+    'cloud metadata, internal hostnames) is refused with a 400 and not charged.'
+);
+
+// The API's /ai/* input caps. Checked here too, so an oversized call fails
+// before any request is made.
+const MAX_QUESTION_LENGTH = 10000;
+const MAX_FIELDS = 50;
+const MAX_FIELD_NAME_LENGTH = 100;
+const MAX_FIELD_INSTRUCTION_LENGTH = 1000;
+
 // Define and register tools
 server.registerTool(
   'webscraping_ai_question',
@@ -269,8 +281,11 @@ server.registerTool(
       'Suited to a single fact or short answer; use webscraping_ai_fields for several named values at once, ' +
       'or webscraping_ai_text to read or reason over the whole page yourself. API docs: https://webscraping.ai/docs#ai-question',
     {
-      url: z.string().describe('URL of the target page.'),
-      question: z.string().describe('Question or instructions to ask the LLM model about the target page.'),
+      url: urlSchema,
+      question: z.string().max(MAX_QUESTION_LENGTH).describe(
+        'Question or instructions to ask the LLM model about the target page. ' +
+          'At most 10,000 characters; a longer question gets an error and is not charged.'
+      ),
       ...commonOptionsSchema
     }
   ),
@@ -293,8 +308,17 @@ server.registerTool(
       "or null when the page doesn't contain it. Values are never nested objects or arrays, so request a list as a single " +
       "delimited string. The LLM step is billed on top of the scrape's normal cost. API docs: https://webscraping.ai/docs#ai-fields",
     {
-      url: z.string().describe('URL of the target page.'),
-      fields: z.record(z.string(), z.string()).describe('Dictionary of field names with instructions for extraction.'),
+      url: urlSchema,
+      fields: z
+        .record(z.string().max(MAX_FIELD_NAME_LENGTH), z.string().max(MAX_FIELD_INSTRUCTION_LENGTH))
+        .refine((fields) => Object.keys(fields).length <= MAX_FIELDS, {
+          message: `At most ${MAX_FIELDS} fields`
+        })
+        .meta({ maxProperties: MAX_FIELDS })
+        .describe(
+          'Object mapping each output key to a plain-language instruction describing what to extract for it ' +
+            '(at most 50 fields; keys up to 100 characters, instructions up to 1,000).'
+        ),
       ...commonOptionsSchema
     }
   ),
@@ -314,7 +338,7 @@ server.registerTool(
     'Get Page HTML',
     'Get the full rendered HTML of a web page (with JavaScript execution by default). API docs: https://webscraping.ai/docs#html',
     {
-      url: z.string().describe('URL of the target page.'),
+      url: urlSchema,
       return_script_result: z.boolean().optional().describe('Return result of the custom JavaScript code execution.'),
       format: z.enum(['json', 'text']).optional().describe('Response format (json or text).'),
       ...commonOptionsSchema
@@ -339,7 +363,7 @@ server.registerTool(
     "Get a web page's main content as Markdown, with boilerplate stripped and structure (headings, lists, links) kept; tables come through as plain text. " +
       'Best for reading a page or passing it to an LLM. API docs: https://webscraping.ai/docs#text',
     {
-      url: z.string().describe('URL of the target page.'),
+      url: urlSchema,
       text_format: z.enum(['plain', 'xml', 'json']).optional().default('json').describe('Format of the text response.'),
       return_links: z.boolean().optional().describe('Return links from the page body text.'),
       ...commonOptionsSchema
@@ -369,7 +393,7 @@ server.registerTool(
     'Get Selected Element HTML',
     'Get the HTML of the first page element matching a CSS selector. API docs: https://webscraping.ai/docs#selected',
     {
-      url: z.string().describe('URL of the target page.'),
+      url: urlSchema,
       selector: z.string().describe('CSS selector to extract content for.'),
       format: z.enum(['json', 'text']).optional().default('json').describe('Response format (json or text).'),
       ...commonOptionsSchema
@@ -393,7 +417,7 @@ server.registerTool(
     'Get Multiple Selected Elements HTML',
     'Get the HTML of all page elements matching a list of CSS selectors. API docs: https://webscraping.ai/docs#selected-multiple',
     {
-      url: z.string().describe('URL of the target page.'),
+      url: urlSchema,
       selectors: z.array(z.string()).describe('Array of CSS selectors to extract content for.'),
       ...commonOptionsSchema
     }
@@ -524,7 +548,8 @@ server.registerTool(
     {
       url: z.string().min(1).describe(
         'Normal URL of any public web page, e.g. https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html. ' +
-          'Sent as-is; the site and page type are detected from it.'
+          'Sent as-is; the site and page type are detected from it. ' +
+          'A URL that points to a private or internal address is refused with a 400 and not charged.'
       ),
       country: z.string().optional().describe(
         'Two-letter country code of the proxy used to fetch the page, e.g. us, gb, de. Without it, Indeed country sites ' +

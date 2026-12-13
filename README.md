@@ -158,7 +158,7 @@ export WEBSCRAPING_AI_API_KEY=your-api-key
 
 # Optional - customize behavior (default values)
 export WEBSCRAPING_AI_CONCURRENCY_LIMIT=5
-export WEBSCRAPING_AI_DEFAULT_PROXY_TYPE=residential # datacenter, residential or stealth
+export WEBSCRAPING_AI_DEFAULT_PROXY_TYPE=residential # datacenter, residential, stealth or auto (with auto, calls that pass custom_proxy must also pass proxy)
 export WEBSCRAPING_AI_DEFAULT_JS_RENDERING=true
 export WEBSCRAPING_AI_DEFAULT_TIMEOUT=15000
 export WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT=2000
@@ -168,7 +168,7 @@ export WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT=2000
 
 ### 1. Question Tool (`webscraping_ai_question`)
 
-Ask questions about web page content.
+Ask questions about web page content. The `question` is at most 10,000 characters; a longer one gets an error and is not charged.
 
 ```json
 {
@@ -201,7 +201,7 @@ Example response:
 
 ### 2. Fields Tool (`webscraping_ai_fields`)
 
-Extract structured data from web pages based on instructions.
+Extract structured data from web pages based on instructions. `fields` holds at most 50 fields, with keys up to 100 characters and instructions up to 1,000; a larger object gets an error and is not charged.
 
 ```json
 {
@@ -341,13 +341,13 @@ Example response:
   "content": [
     {
       "type": "text",
-      "text": "[\n  [\n    \"Example Domain\",\n    \"This domain is ... monitoring purposes.\"\n  ]\n]"
+      "text": "[\n  [\n    \"Example Domain\"\n  ],\n  [\n    \"This domain is ... monitoring purposes.\"\n  ]\n]"
     }
   ]
 }
 ```
 
-With `js: false` the page has one `<p>`. With JavaScript on, example.com adds five translated paragraphs, so `p` matches six elements. The API currently returns all matches in one inner array; the API spec documents one array per selector.
+The result holds one array per selector, in request order, each with the HTML of every element that selector matched. With `js: false` the page has one `<p>`. With JavaScript on, example.com adds five translated paragraphs, so the `p` array holds six elements.
 
 ### 7. SERP Tool (`webscraping_ai_serp`)
 
@@ -395,7 +395,7 @@ Example response:
 }
 ```
 
-`text` is a pretty-printed JSON string; decoded, it looks like this (`position` restarts at 1 on every page, or counts through the combined list with `pages` above 1, `domain` has no `www.`, `pagination.next` is a page number and is absent on the last page; `snippet`, `date`, `related_searches`, `showing_results_for` and `total_results` appear only when Google shows them):
+`text` is a pretty-printed JSON string; decoded, it looks like this (`position` restarts at 1 on every page, or counts through the combined list with `pages` above 1, `domain` has no `www.`, `pagination.next` is a page number and is absent on the last page; `snippet`, `date`, `related_searches` and `showing_results_for` appear only when Google shows them):
 
 ```json
 {
@@ -484,7 +484,7 @@ Some sites have dedicated parsers. For other sites, the first request for a new 
 
 Parameters:
 
-- `url` (required, non-blank; sent as-is).
+- `url` (required, non-blank; sent as-is). A URL that points to a private or internal address is refused with a 400 and not charged.
 - `country`: Two-letter country code of the proxy used to fetch the page, e.g. `us`, `gb`, `de`. Without it, Indeed country sites (e.g. `uk.indeed.com`) use that site's country and everything else uses `us`. Some dedicated parsers use a fixed route and ignore it; their results always follow the URL's site.
 - `transcript` (boolean): Video pages on sites with a dedicated parser only. Also fetch the video's transcript into `data.transcript`. It's null when no matching captions are available. If the transcript fetch itself fails, the whole request fails with a 500 and is not charged.
 - `transcript_language`: With `transcript: true`. Caption language to pick, e.g. `en` or `de`. Without it, English is preferred, then the first available track. If the video has no captions in that language, `data.transcript` is null.
@@ -552,6 +552,8 @@ Example response:
 ```
 
 ## Common Options for All Tools
+
+Every tool that takes a `url` refuses one that points to a private or internal address (loopback, private networks, cloud metadata, internal hostnames) with a 400, and the request is not charged.
 
 The following options can be used with all scraping tools (not with `webscraping_ai_serp`, `webscraping_ai_serp_locations`, `webscraping_ai_data` or `webscraping_ai_account`, which take their own parameters):
 

@@ -7,7 +7,7 @@ All notable changes to `webscraping-ai-mcp` are documented in this file.
 ### Added
 
 - `headers` option on the page tools (question, fields, html, text, selected, selected_multiple): an object of strings sent to the target page, e.g. `{"Cookie": "session=some_id"}`, matching the hosted server.
-- `proxy` accepts `auto`: tries datacenter, then residential, then stealth in one request and bills only the tier that worked (can't be combined with `custom_proxy`). `server.json` now lists `stealth` as a `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE` choice. `auto` is a per-call option only, not offered as a default, because a default of `auto` would make every `custom_proxy` call fail.
+- `proxy` accepts `auto`: tries datacenter, then residential, then stealth in one request and bills only the tier that worked (can't be combined with `custom_proxy`). `server.json` now lists `stealth` as a `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE` choice. `server.json` doesn't offer `auto` as a default, because with a default of `auto` every call that passes `custom_proxy` without `proxy` fails.
 
 ### Changed
 
@@ -18,6 +18,9 @@ All notable changes to `webscraping-ai-mcp` are documented in this file.
 - README: `webscraping_ai_text` is described as Markdown (not "visible text"); the `selected`/`selected_multiple` examples use `title`/`p` on example.com and show inner HTML and an array of arrays; the error section no longer claims automatic retries or rate-limit backoff and shows the real error format. The stale, unshipped `openapi.yml` copy is removed.
 - Dev smoke script: `webscraping_ai_data` on a site without a dedicated parser also accepts a 500 `ai_unavailable`.
 - Dev smoke script: `selected`/`selected_multiple` use `title` and `p` on example.com, which no longer has an `<h1>`.
+- `webscraping_ai_question`'s `question` is limited to 10,000 characters, and `webscraping_ai_fields`' `fields` to 50 fields with keys up to 100 characters and instructions up to 1,000, as on the API and the hosted server. Larger input is rejected before any request is made (the API rejects it too and doesn't charge). The JSON Schema carries `maxLength`, `maxProperties` and `propertyNames`, and the `question` and `fields` descriptions match the hosted server.
+- Every `url` description says a URL that points to a private or internal address is refused with a 400 and not charged. The README says so too.
+- README: the `webscraping_ai_selected_multiple` example and note show one array per selector, in request order (the API returns that shape since 2026-12-06; it used to put every match in one array). `total_results` is no longer listed among the optional SERP fields (the API no longer returns it). The `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE` comment lists `auto`, with the `custom_proxy` caveat.
 
 ## 1.4.0 — 2026-10-26
 

@@ -606,6 +606,15 @@ describe('stdio server against a local API stub', () => {
     expect(sent).toBe(0);
   });
 
+  test('caps count code points, so 1,000 emoji is a valid instruction', async () => {
+    const { rejected, sent } = await callCounted('webscraping_ai_fields', {
+      url: 'https://example.com',
+      fields: { title: '\u{1F600}'.repeat(1000) },
+    });
+    expect(rejected).toBe(false);
+    expect(sent).toBe(1);
+  });
+
   test('question at exactly 10,000 characters is sent', async () => {
     const { rejected, sent } = await callCounted('webscraping_ai_question', {
       url: 'https://example.com',

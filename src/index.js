@@ -270,6 +270,15 @@ const MAX_FIELDS = 50;
 const MAX_FIELD_NAME_LENGTH = 100;
 const MAX_FIELD_INSTRUCTION_LENGTH = 1000;
 
+// A string of at most `max` characters, counted in code points like the API and
+// JSON Schema's maxLength (zod's .max() counts UTF-16 units, so an emoji would
+// count twice).
+const cappedString = (max) =>
+  z
+    .string()
+    .refine((s) => [...s].length <= max, { message: `At most ${max} characters` })
+    .meta({ maxLength: max });
+
 // Define and register tools
 server.registerTool(
   'webscraping_ai_question',
@@ -282,7 +291,7 @@ server.registerTool(
       'or webscraping_ai_text to read or reason over the whole page yourself. API docs: https://webscraping.ai/docs#ai-question',
     {
       url: urlSchema,
-      question: z.string().max(MAX_QUESTION_LENGTH).describe(
+      question: cappedString(MAX_QUESTION_LENGTH).describe(
         'Question or instructions to ask the LLM model about the target page. ' +
           'At most 10,000 characters; a longer question gets an error and is not charged.'
       ),
@@ -310,7 +319,7 @@ server.registerTool(
     {
       url: urlSchema,
       fields: z
-        .record(z.string().max(MAX_FIELD_NAME_LENGTH), z.string().max(MAX_FIELD_INSTRUCTION_LENGTH))
+        .record(cappedString(MAX_FIELD_NAME_LENGTH), cappedString(MAX_FIELD_INSTRUCTION_LENGTH))
         .refine((fields) => Object.keys(fields).length <= MAX_FIELDS, {
           message: `At most ${MAX_FIELDS} fields`
         })

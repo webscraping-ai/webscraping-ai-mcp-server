@@ -347,7 +347,7 @@ Example response:
 }
 ```
 
-The result holds one array per selector, in request order, each with the HTML of every element that selector matched. With `js: false` the page has one `<p>`. With JavaScript on, example.com adds five translated paragraphs, so the `p` array holds six elements.
+The result holds one array per selector, in request order, each with the inner HTML of every element that selector matched (empty when nothing matches). With `js: false` the page has one `<p>`. With JavaScript on, example.com adds five translated paragraphs, so the `p` array holds six elements.
 
 ### 7. SERP Tool (`webscraping_ai_serp`)
 

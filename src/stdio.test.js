@@ -573,7 +573,9 @@ describe('stdio server against a local API stub', () => {
     const { tools } = await client.listTools();
     const question = tools.find((t) => t.name === 'webscraping_ai_question').inputSchema.properties.question;
     expect(question).toMatchObject({ type: 'string', maxLength: 10000 });
-    expect(question.description).toContain('At most 10,000 characters');
+    expect(question.description).toBe(
+      'Question or instructions to ask the LLM model about the target page (at most 10,000 characters).'
+    );
 
     const fields = tools.find((t) => t.name === 'webscraping_ai_fields').inputSchema.properties.fields;
     expect(fields).toMatchObject({

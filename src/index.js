@@ -292,8 +292,7 @@ server.registerTool(
     {
       url: urlSchema,
       question: cappedString(MAX_QUESTION_LENGTH).describe(
-        'Question or instructions to ask the LLM model about the target page. ' +
-          'At most 10,000 characters; a longer question gets an error and is not charged.'
+        'Question or instructions to ask the LLM model about the target page (at most 10,000 characters).'
       ),
       ...commonOptionsSchema
     }

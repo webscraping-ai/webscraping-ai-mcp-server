@@ -3,20 +3,263 @@
 [![npm](https://img.shields.io/npm/v/webscraping-ai-mcp.svg)](https://www.npmjs.com/package/webscraping-ai-mcp)
 [![CI](https://github.com/webscraping-ai/webscraping-ai-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/webscraping-ai/webscraping-ai-mcp-server/actions/workflows/ci.yml)
 
-> **Prefer zero setup?** Use the hosted [remote MCP server](https://webscraping.ai/integrations/mcp-server):
-> add `https://mcp.webscraping.ai/mcp` to your MCP client and sign in with your
-> WebScraping.AI account — OAuth handles auth, no API key or local install
-> needed. This repo is the open-source stdio version for self-hosting and
-> customization.
+A Model Context Protocol (MCP) server that gives AI agents the
+[WebScraping.AI](https://webscraping.ai) API as 10 tools: page HTML, page
+content as Markdown, CSS-selector extraction, AI question answering and field
+extraction, structured JSON for a page URL, Google search results, and account
+usage. Pages can be rendered with Chromium and fetched through datacenter,
+residential or stealth proxies (or `auto`, which tries them in turn).
 
-A Model Context Protocol (MCP) server implementation that integrates with
-[WebScraping.AI](https://webscraping.ai) for web data extraction capabilities —
-Chromium JavaScript rendering, rotating datacenter/residential/stealth proxies (or `auto` to try them in turn),
-and AI-powered question answering and structured field extraction on any page.
+There are two ways to connect:
 
-[Sign up](https://webscraping.ai/auth/sign_up) to get an API key — a free
-trial, no credit card required. See the
-[API documentation](https://webscraping.ai/docs) for the full parameter reference.
+- **Hosted server (recommended):** add `https://mcp.webscraping.ai/mcp` to
+  your MCP client and sign in with your WebScraping.AI account. OAuth handles
+  auth, so there's no API key to copy and nothing to install. Scraped content
+  is wrapped in the [sandbox banner](#security-configuration) by default.
+- **Local stdio server (this repo):** run `npx -y webscraping-ai-mcp` with
+  an API key, for self-hosting and customization.
+
+Both expose the same 10 tools with the same parameters. [Sign up](https://webscraping.ai/auth/sign_up)
+for a free trial (no credit card required). See the
+[API documentation](https://webscraping.ai/docs) for the full parameter
+reference and the [integration page](https://webscraping.ai/integrations/mcp-server)
+for more setup help.
+
+## Quick start: hosted server
+
+The URL is `https://mcp.webscraping.ai/mcp`. The first time a tool is used, your
+client opens a browser window to sign in to WebScraping.AI and approve access.
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http webscraping-ai https://mcp.webscraping.ai/mcp
+```
+
+**Claude (desktop app and claude.ai)**
+
+Remote servers are added as connectors, not in `claude_desktop_config.json`:
+open the Connectors settings, choose **Add custom connector**, and paste
+`https://mcp.webscraping.ai/mcp`.
+
+**Cursor**
+
+Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "webscraping-ai": {
+      "url": "https://mcp.webscraping.ai/mcp"
+    }
+  }
+}
+```
+
+**VS Code (GitHub Copilot)**
+
+Add to `.mcp.json` at the workspace root, or to `~/.copilot/mcp-config.json`
+for all workspaces:
+
+```json
+{
+  "mcpServers": {
+    "webscraping-ai": {
+      "type": "http",
+      "url": "https://mcp.webscraping.ai/mcp"
+    }
+  }
+}
+```
+
+The older `.vscode/mcp.json` file uses a top-level `"servers"` key instead of
+`"mcpServers"`, with the same `type` and `url` entries. VS Code is phasing it out.
+
+**Other clients**
+
+Any MCP client that supports remote (Streamable HTTP) servers with OAuth can
+use the same URL. Check your client's docs for where its config lives.
+
+## Local stdio server
+
+The stdio server needs an API key from your
+[dashboard](https://webscraping.ai/dashboard). Set
+`WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true` as well: agents read pages that
+other people wrote, and the [sandbox banner](#security-configuration) marks
+that text as external content rather than instructions. It's off by default
+in the stdio server, and every example below turns it on.
+
+**Claude Code**
+
+```bash
+claude mcp add --env WEBSCRAPING_AI_API_KEY=your-api-key \
+  --env WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true \
+  --transport stdio webscraping-ai -- npx -y webscraping-ai-mcp
+```
+
+Keep an option such as `--transport stdio` between the last `--env` and the
+server name; otherwise the name is read as another `KEY=value` pair.
+
+**Claude Desktop**
+
+Open Settings → Developer → Edit Config (`claude_desktop_config.json`: on macOS
+in `~/Library/Application Support/Claude/`, on Windows in `%APPDATA%\Claude\`),
+add the server, then quit and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "webscraping-ai": {
+      "command": "npx",
+      "args": ["-y", "webscraping-ai-mcp"],
+      "env": {
+        "WEBSCRAPING_AI_API_KEY": "your-api-key",
+        "WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING": "true"
+      }
+    }
+  }
+}
+```
+
+**Cursor**
+
+Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "webscraping-ai": {
+      "command": "npx",
+      "args": ["-y", "webscraping-ai-mcp"],
+      "env": {
+        "WEBSCRAPING_AI_API_KEY": "your-api-key",
+        "WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING": "true"
+      }
+    }
+  }
+}
+```
+
+**VS Code (GitHub Copilot)**
+
+Add to `.mcp.json` at the workspace root, or to `~/.copilot/mcp-config.json`
+for all workspaces (in the older `.vscode/mcp.json`, the top-level key is
+`"servers"`):
+
+```json
+{
+  "mcpServers": {
+    "webscraping-ai": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "webscraping-ai-mcp"],
+      "env": {
+        "WEBSCRAPING_AI_API_KEY": "your-api-key",
+        "WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING": "true"
+      }
+    }
+  }
+}
+```
+
+Don't commit a workspace file that holds your API key.
+
+On Windows, if the client can't start `npx`, use `"command": "cmd"` with
+`"args": ["/c", "npx", "-y", "webscraping-ai-mcp"]`.
+
+**Run it directly**
+
+```bash
+WEBSCRAPING_AI_API_KEY=your-api-key WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true npx -y webscraping-ai-mcp
+```
+
+Or from a clone:
+
+```bash
+git clone https://github.com/webscraping-ai/webscraping-ai-mcp-server.git
+cd webscraping-ai-mcp-server
+npm install
+WEBSCRAPING_AI_API_KEY=your-api-key npm start
+```
+
+## What you can ask
+
+You don't call the tools by name; you ask in plain language and the agent picks
+one. A few typical requests and the tool each one leads to:
+
+**Turn a page into Markdown for a RAG index**
+
+> Fetch https://example.com/docs/getting-started as Markdown so I can add it to my knowledge base.
+
+The agent calls `webscraping_ai_text` with the `url`. The result is JSON with
+`title`, `description` and `content`, where `content` is the page's main
+content as Markdown with navigation and other boilerplate removed.
+
+**Extract product fields as JSON**
+
+> Get the product name, price and availability from https://example.com/products/123 as JSON.
+
+The agent calls `webscraping_ai_fields`:
+
+```json
+{
+  "url": "https://example.com/products/123",
+  "fields": {
+    "name": "Product name",
+    "price": "Current price with currency",
+    "availability": "In stock or out of stock"
+  }
+}
+```
+
+and gets back `{"result": {"name": "…", "price": "…", "availability": "…"}}`.
+For a page you just want everything from, `webscraping_ai_data` returns
+structured JSON for the page without a field list.
+
+**Answer a question about a page**
+
+> Does https://example.com/pricing mention a free plan?
+
+The agent calls `webscraping_ai_question` with the `url` and the `question`
+and gets a short text answer, without the whole page entering its context.
+
+**Debug a blocked request with `next_step`**
+
+> Get the HTML of https://example.com/catalog. It failed last time, figure out what settings work.
+
+The agent calls `webscraping_ai_html`. If the site refuses the request, the
+tool returns an error result whose `body` says what went wrong and what to try
+next (abridged):
+
+```json
+{
+  "status_code": 500,
+  "body": {
+    "error_code": "target_blocked",
+    "status_code": 403,
+    "request_parameters": { "proxy": "datacenter", "js": true },
+    "next_step": {
+      "params": { "proxy": "residential" },
+      "message": "…"
+    }
+  }
+}
+```
+
+`error_code` names the failure class (`target_blocked`, `target_challenge`,
+`target_unreachable`, `wait_for_timeout` and others), `request_parameters` is
+the configuration that failed, and `next_step.params` holds the exact
+parameters to retry with. The agent repeats the call with those parameters, so
+it doesn't have to guess. `next_step` is absent when a retry with other
+settings won't help. Failed requests are not charged.
+
+**Search from a specific location**
+
+> Search Google for "coffee roasters" as seen from Austin, TX and list the top 10 sites.
+
+The agent calls `webscraping_ai_serp` with `q` and `location: "Austin, TX"`. If
+it isn't sure how to spell a location, it can look up names with
+`webscraping_ai_serp_locations` first.
 
 ## Features
 
@@ -34,78 +277,6 @@ trial, no credit card required. See the
 - Device emulation (desktop, mobile, tablet)
 - Account usage monitoring
 - Content sandboxing option - Wraps scraped content with security boundaries to help protect against prompt injection
-
-## Installation
-
-### Running with npx
-
-```bash
-env WEBSCRAPING_AI_API_KEY=your_api_key npx -y webscraping-ai-mcp
-```
-
-### Manual Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/webscraping-ai/webscraping-ai-mcp-server.git
-cd webscraping-ai-mcp-server
-
-# Install dependencies
-npm install
-
-# Run
-npm start
-```
-
-### Configuring in Cursor
-Note: Requires Cursor version 0.45.6+
-
-The WebScraping.AI MCP server can be configured in two ways in Cursor:
-
-1. **Project-specific Configuration** (recommended for team projects):
-   Create a `.cursor/mcp.json` file in your project directory:
-   ```json
-   {
-     "servers": {
-       "webscraping-ai": {
-         "type": "command",
-         "command": "npx -y webscraping-ai-mcp",
-         "env": {
-           "WEBSCRAPING_AI_API_KEY": "your-api-key",
-           "WEBSCRAPING_AI_CONCURRENCY_LIMIT": "5",
-           "WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING": "true"
-         }
-       }
-     }
-   }
-   ```
-
-2. **Global Configuration** (for personal use across all projects):
-   Create a `~/.cursor/mcp.json` file in your home directory with the same configuration format as above.
-
-> If you are using Windows and are running into issues, try using `cmd /c "set WEBSCRAPING_AI_API_KEY=your-api-key && npx -y webscraping-ai-mcp"` as the command.
-
-This configuration will make the WebScraping.AI tools available to Cursor's AI agent automatically when relevant for web scraping tasks.
-
-### Running on Claude Desktop
-
-Add this to your `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "mcp-server-webscraping-ai": {
-      "command": "npx",
-      "args": ["-y", "webscraping-ai-mcp"],
-      "env": {
-        "WEBSCRAPING_AI_API_KEY": "YOUR_API_KEY_HERE",
-        "WEBSCRAPING_AI_CONCURRENCY_LIMIT": "5",
-        "WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING": "true"
-      }
-    }
-  }
-}
-```
 
 ## Configuration
 
@@ -128,9 +299,12 @@ Add this to your `claude_desktop_config.json`:
 
 **Content Sandboxing** - Protect against indirect prompt injection attacks by wrapping scraped content with clear security boundaries.
 
-- `WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING`: Enable/disable content sandboxing (default: `false`)
+- `WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING`: Enable/disable content sandboxing (default: `false`; recommended: `true`)
   - `true`: Wraps all scraped content (and search results) with security boundaries
   - `false`: No sandboxing
+
+Turn it on whenever an agent acts on what it reads. The hosted server at
+`https://mcp.webscraping.ai/mcp` sandboxes by default.
 
 When enabled, content is wrapped like this:
 ```
@@ -155,6 +329,9 @@ For standard usage:
 ```bash
 # Required
 export WEBSCRAPING_AI_API_KEY=your-api-key
+
+# Recommended - wrap scraped content in the sandbox banner
+export WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true
 
 # Optional - customize behavior (default values)
 export WEBSCRAPING_AI_CONCURRENCY_LIMIT=5
@@ -485,7 +662,7 @@ Some sites have dedicated parsers. For other sites, the first request for a new 
 Parameters:
 
 - `url` (required, non-blank; sent as-is). A URL that points to a private or internal address is refused with a 400 and not charged.
-- `country`: Two-letter country code of the proxy used to fetch the page, e.g. `us`, `gb`, `de`. Without it, Indeed country sites (e.g. `uk.indeed.com`) use that site's country and everything else uses `us`. Some dedicated parsers use a fixed route and ignore it; their results always follow the URL's site.
+- `country`: Two-letter country code of the proxy used to fetch the page, e.g. `us`, `gb`, `de`. Without it, some country-specific editions of a site use that edition's country and everything else uses `us`. Some dedicated parsers use a fixed route and ignore it; their results always follow the URL's site.
 - `transcript` (boolean): Video pages on sites with a dedicated parser only. Also fetch the video's transcript into `data.transcript`. It's null when no matching captions are available. If the transcript fetch itself fails, the whole request fails with a 500 and is not charged.
 - `transcript_language`: With `transcript: true`. Caption language to pick, e.g. `en` or `de`. Without it, English is preferred, then the first available track. If the video has no captions in that language, `data.transcript` is null.
 - `params`: object of extra query parameters (string, number or boolean values) sent as-is, for site-specific parameters added after this release. Keys must match `[A-Za-z0-9_-]{1,64}` and must not be `url`, `api_key`, `key`, one of the parameters above, or a `from_*` marker; any of those is rejected with an error result and no request is made.
@@ -495,7 +672,7 @@ Parameters:
 {
   "name": "webscraping_ai_data",
   "arguments": {
-    "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"
+    "url": "https://example.com/products/123"
   }
 }
 ```
@@ -505,16 +682,16 @@ Parameters:
 ```json
 {
   "request_parameters": {
-    "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
-    "provider": "toscrape.com",
-    "type": "book"
+    "url": "https://example.com/products/123",
+    "provider": "example.com",
+    "type": "product"
   },
   "parse_status": "ok",
   "data": {
-    "title": "A Light in the Attic",
-    "price": 51.77,
-    "currency": "£",
-    "availability": "In stock (22 available)"
+    "title": "Example Product",
+    "price": 99.99,
+    "currency": "$",
+    "availability": "In stock"
   }
 }
 ```
@@ -574,6 +751,8 @@ The following options can be used with all scraping tools (not with `webscraping
 
 Failed requests are not retried. The tool returns a result with `isError: true` whose text is a JSON object with the HTTP status (`status_code`, `status_message`) and the API's error response (`body`). A 429 means too many concurrent requests for your plan; `WEBSCRAPING_AI_CONCURRENCY_LIMIT` caps how many requests the server sends at once.
 
+When the target site fails the request, the scraping tools' `body` also carries `error_code`, `request_parameters` and usually a `next_step` with the parameters to retry with; see [Debug a blocked request with `next_step`](#debug-a-blocked-request-with-next_step). Error results are never wrapped in the sandbox banner.
+
 Example error response:
 
 ```json
@@ -592,38 +771,36 @@ Example error response:
 
 This server implements the [Model Context Protocol](https://modelcontextprotocol.io), making it compatible with any MCP-enabled LLM platforms. You can configure your LLM to use these tools for web scraping tasks.
 
-### Example: Configuring Claude with MCP
+### Example: calling the tools from your own code
+
+Any MCP client library can start the stdio server and call its tools. With the
+MCP TypeScript SDK (`npm install @modelcontextprotocol/sdk`), as an ES module:
 
 ```javascript
-const { Claude } = require('@anthropic-ai/sdk');
-const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
-const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio.js');
-
-const claude = new Claude({
-  apiKey: process.env.ANTHROPIC_API_KEY
-});
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const transport = new StdioClientTransport({
   command: 'npx',
   args: ['-y', 'webscraping-ai-mcp'],
   env: {
-    WEBSCRAPING_AI_API_KEY: 'your-api-key'
+    ...process.env,
+    WEBSCRAPING_AI_API_KEY: 'your-api-key',
+    WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING: 'true'
   }
 });
 
-const client = new Client({
-  name: 'claude-client',
-  version: '1.0.0'
-});
-
+const client = new Client({ name: 'my-app', version: '1.0.0' });
 await client.connect(transport);
 
-// Now you can use Claude with WebScraping.AI tools
-const tools = await client.listTools();
-const response = await claude.complete({
-  prompt: 'What is the main topic of example.com?',
-  tools: tools
+const { tools } = await client.listTools(); // pass these to your LLM as tool definitions
+const result = await client.callTool({
+  name: 'webscraping_ai_text',
+  arguments: { url: 'https://example.com' }
 });
+console.log(result.content[0].text);
+
+await client.close();
 ```
 
 ## Development

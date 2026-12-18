@@ -19,7 +19,7 @@ There are two ways to connect:
 - **Local stdio server (this repo):** run `npx -y webscraping-ai-mcp` with
   an API key, for self-hosting and customization.
 
-Both expose the same 10 tools with the same parameters. [Sign up](https://webscraping.ai/auth/sign_up)
+Both expose the same 10 tools with the same parameters. [Sign up](https://webscraping.ai/)
 for a free trial (no credit card required). See the
 [API documentation](https://webscraping.ai/docs) for the full parameter
 reference and the [integration page](https://webscraping.ai/integrations/mcp-server)

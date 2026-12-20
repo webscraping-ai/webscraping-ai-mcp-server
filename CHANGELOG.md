@@ -23,6 +23,7 @@ All notable changes to `webscraping-ai-mcp` are documented in this file.
 - Every `url` description says a URL that points to a private or internal address is refused with a 400 and not charged. The README says so too.
 - README: the `webscraping_ai_selected_multiple` example and note show one array per selector, in request order (the API returns that shape since 2026-12-06; it used to put every match in one array). `total_results` is no longer listed among the optional SERP fields (the API no longer returns it). The `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE` comment lists `auto`, with the `custom_proxy` caveat.
 - `webscraping_ai_serp`: `page` and `pages` are 1 to 3 (schema `maximum: 3`, matching the hosted server). Google requires sign-in beyond page 3; the API rejects `page` 4+ with a 400 that is not charged and stops a `pages` run at page 3, billed for the pages returned (`pagination.pages_capped: true`). The tool description and the `page`/`pages` descriptions now match the hosted server word for word. Docs: `page` was described as 1–100 and `pages` as 1–5; `pagination.next` is also absent after page 3.
+- The `proxy` description says when `auto` moves up a tier: a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty. Same text as the hosted server.
 
 ## 1.4.0 — 2026-10-26
 

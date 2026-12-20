@@ -739,7 +739,7 @@ The following options can be used with all scraping tools (not with `webscraping
 - `js`: Execute on-page JavaScript using a headless browser (true by default)
 - `js_timeout`: Maximum JavaScript rendering time in ms (2000 by default, maximum is 20000)
 - `wait_for`: CSS selector to wait for before returning the page content
-- `proxy`: Type of proxy: `datacenter`, `residential`, `stealth` or `auto` (`residential` by default). Residential and stealth cost more than datacenter, see the pricing page. `auto` tries datacenter, then residential, then stealth in one request and bills only the tier that worked; it can't be combined with `custom_proxy`.
+- `proxy`: Type of proxy: `datacenter`, `residential`, `stealth` or `auto` (`residential` by default). Residential and stealth cost more than datacenter, see the pricing page. `auto` tries datacenter, then residential, then stealth in one request, moving up when a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty, and bills only the tier that worked; it can't be combined with `custom_proxy`.
 - `country`: Country of the proxy to use (US by default). Supported countries: us, gb, de, it, fr, ca, es, ru, jp, kr, in, hk, tr
 - `custom_proxy`: Your own proxy URL in "http://user:password@host:port" format
 - `device`: Type of device emulation. Supported values: desktop, mobile, tablet

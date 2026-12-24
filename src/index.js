@@ -441,9 +441,10 @@ server.registerTool(
 );
 
 // No commonOptionsSchema: /serp ignores the scraping options (js, proxy, timeout...).
-// page and pages have maximum 3 in the schema, like the hosted server (Google
-// requires sign-in beyond page 3). Location exclusivity and the other ranges
-// (radius 1-1000, lat/lon) are checked by the server, whose 400 is not charged.
+// Location exclusivity and ranges (page, pages, radius, lat/lon) are checked by
+// the server, whose 400 is not charged. The page/pages text deliberately differs
+// from the hosted server's, which states the current page limit: limits may
+// change and live in the API docs, so this server doesn't repeat them.
 server.registerTool(
   'webscraping_ai_serp',
   toolConfig(
@@ -452,8 +453,7 @@ server.registerTool(
       'snippet, date), related_searches, search_information (including spelling corrections) and pagination. ' +
       '10 results per page; position restarts at 1 on every page. Every search runs from one fixed location ' +
       '(location, lat and lon, or uule; otherwise the capital of the gl country), so repeats and later pages stay ' +
-      'consistent. Only results pages 1 to 3 are available (Google requires sign-in beyond page 3); pages ' +
-      'fetches up to 3 consecutive pages in one call as one de-duplicated list. Priced per ' +
+      'consistent. pages fetches consecutive pages in one call as one de-duplicated list. Priced per ' +
       'results page returned (see https://webscraping.ai/docs#serp); failed searches are not charged. Use it to ' +
       'find pages, then read them with webscraping_ai_text or the other tools.',
     {
@@ -464,13 +464,11 @@ server.registerTool(
           'uule, otherwise us.'
       ),
       hl: z.string().optional().describe('Two-letter language code for the results, e.g. en, de, fr (en by default).'),
-      page: z.number().int().min(1).max(3).optional().describe(
-        'Results page number, 10 results per page, from 1 to 3 (1 by default); Google requires sign-in beyond page 3.'
-      ),
-      pages: z.number().int().min(1).max(3).optional().describe(
-        'Number of consecutive results pages to fetch in one call, starting at page, from 1 to 3 (1 by default); ' +
-          'a run that would go past page 3 stops there. Duplicates across pages are removed, position counts ' +
-          'through the combined list and each result gets a page field.'
+      page: z.number().int().min(1).optional().describe('Results page to fetch, 10 results per page (1 by default).'),
+      pages: z.number().int().min(1).optional().describe(
+        'Number of consecutive results pages to fetch in one call, starting at page (1 by default); the API may ' +
+          'stop early (see pagination). Duplicates across pages are removed, position counts through the combined ' +
+          'list and each result gets a page field.'
       ),
       location: z.string().optional().describe(
         'Where the search runs from: a location name such as Austin,Texas,United States or Austin, TX, or an id ' +

@@ -156,8 +156,6 @@ describe('stdio server against a local API stub', () => {
     ]);
     for (const key of ['page', 'pages', 'radius'])
       expect(serp.inputSchema.properties[key]).toMatchObject({ type: 'integer', minimum: 1 });
-    // Google requires sign-in beyond page 3; same maximum as the remote server.
-    for (const key of ['page', 'pages']) expect(serp.inputSchema.properties[key].maximum).toBe(3);
     expect(serp.inputSchema.properties.lat.type).toBe('number');
     expect(serp.inputSchema.properties.lon.type).toBe('number');
     expect(serp.inputSchema.required).toEqual(['q']);
@@ -425,22 +423,17 @@ describe('stdio server against a local API stub', () => {
     expect(requests.length).toBe(before);
   });
 
-  test.each([['page', 4], ['pages', 4]])('serp rejects %s %d via the schema without calling the API', async (key, value) => {
-    const before = requests.length;
-    let outcome;
-    try {
-      outcome = await client.callTool({
-        name: 'webscraping_ai_serp',
-        arguments: { q: 'coffee', [key]: value },
-      });
-    } catch (err) {
-      outcome = err;
-    }
-    const text =
-      outcome instanceof Error ? outcome.message : outcome.content[0].text;
-    if (!(outcome instanceof Error)) expect(outcome.isError).toBe(true);
-    expect(text).toMatch(/invalid/i);
-    expect(requests.length).toBe(before);
+  // Page limits are the API's (they may change), so the schema doesn't cap them.
+  test('serp sends large page and pages values to the API', async () => {
+    const result = await client.callTool({
+      name: 'webscraping_ai_serp',
+      arguments: { q: 'coffee', page: 4, pages: 4 },
+    });
+
+    expect(result.isError).toBeUndefined();
+    const url = lastRequest();
+    expect(url.searchParams.get('page')).toBe('4');
+    expect(url.searchParams.get('pages')).toBe('4');
   });
 
   test('serp rejects a whitespace-only q with the shared error message', async () => {

@@ -268,7 +268,7 @@ it isn't sure how to spell a location, it can look up names with
 - HTML content retrieval with JavaScript rendering
 - Main page content as Markdown
 - CSS selector-based content extraction
-- Google search results (SERP) as parsed JSON, from a chosen location and up to 3 pages per call
+- Google search results (SERP) as parsed JSON, from a chosen location and several pages per call
 - Structured JSON for any public web page from its normal URL
 - Multiple proxy types (datacenter, residential, stealth, auto) with country selection
 - JavaScript rendering using headless Chrome/Chromium
@@ -530,7 +530,7 @@ The result holds one array per selector, in request order, each with the inner H
 
 Search Google and get parsed results as JSON: `organic_results` (`position`, `title`, `link`, `domain`, `displayed_link`, `snippet`, `date`), `related_searches`, `search_information` (including spelling corrections) and `pagination`. 10 results per page; `position` restarts at 1 on every page. Priced per results page returned (see [pricing](https://webscraping.ai/docs#serp)); failed searches are not charged. The scraping options below don't apply.
 
-Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. Only results pages 1 to 3 are available (Google requires sign-in beyond page 3). `pages` (1–3) fetches consecutive pages in one call as one de-duplicated list, billed per page returned; a run that would go past page 3 stops there and returns `pagination.pages_capped: true`.
+Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. `pages` fetches consecutive pages in one call as one de-duplicated list, billed per page returned; the API may stop early (`pagination.pages_capped`). The current `page`/`pages` limits are in the [API docs](https://webscraping.ai/docs#serp).
 
 Parameters:
 
@@ -538,8 +538,8 @@ Parameters:
 - `engine`: `google`, the default.
 - `gl`: two-letter country code. Defaults to the country of `location`, `lat`/`lon` or `uule`, otherwise `us`.
 - `hl`: two-letter language code, `en` by default.
-- `page`: integer 1–3, `1` by default; Google requires sign-in beyond page 3, so the tool rejects higher values.
-- `pages`: integer, number of consecutive pages to fetch starting at `page`, 1–3 (`1` by default); a run that would go past page 3 stops there. Duplicates across pages are removed, `position` counts through the combined list (1..N) and each result gets a `page` field.
+- `page`: integer >= 1, the results page to fetch, `1` by default; the API checks the upper limit.
+- `pages`: integer, number of consecutive pages to fetch starting at `page` (`1` by default); the API may stop early. Duplicates across pages are removed, `position` counts through the combined list (1..N) and each result gets a `page` field.
 - `location`: where the search runs from: a canonical name (`Austin,Texas,United States`), a looser name (`Austin, TX`, or a local name of a large city such as `Москва`), or an `id` from `webscraping_ai_serp_locations`. Sent as-is. An unknown name returns a 400 that is not charged.
 - `uule`: Google-encoded location (`w+CAIQICI…` or `a+…`).
 - `lat`, `lon`: search origin in decimal degrees (sent as plain decimals with up to 7 fractional digits).
@@ -572,7 +572,7 @@ Example response:
 }
 ```
 
-`text` is a pretty-printed JSON string; decoded, it looks like this (`position` restarts at 1 on every page, or counts through the combined list with `pages` above 1, `domain` has no `www.`, `pagination.next` is a page number and is absent on the last page and after page 3, `pagination.pages_capped` is `true` when a `pages` run stopped at page 3; `snippet`, `date`, `related_searches` and `showing_results_for` appear only when Google shows them):
+`text` is a pretty-printed JSON string; decoded, it looks like this (`position` restarts at 1 on every page, or counts through the combined list with `pages` above 1, `domain` has no `www.`, `pagination.next` is a page number and is absent on the last page; `snippet`, `date`, `related_searches` and `showing_results_for` appear only when Google shows them):
 
 ```json
 {

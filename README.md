@@ -530,7 +530,7 @@ The result holds one array per selector, in request order, each with the inner H
 
 Search Google and get parsed results as JSON: `organic_results` (`position`, `title`, `link`, `domain`, `displayed_link`, `snippet`, `date`), `related_searches`, `search_information` (including spelling corrections) and `pagination`. 10 results per page; `position` restarts at 1 on every page. Priced per results page returned (see [pricing](https://webscraping.ai/docs#serp)); failed searches are not charged. The scraping options below don't apply.
 
-Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. `pages` fetches consecutive pages in one call as one de-duplicated list, billed per page returned; the API may stop early (`pagination.pages_capped`). The current `page`/`pages` limits are in the [API docs](https://webscraping.ai/docs#serp).
+Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. `pages` fetches consecutive pages in one call as one de-duplicated list, billed per page returned; the API may return fewer pages (see `pagination`). The current `page`/`pages` limits are in the [API docs](https://webscraping.ai/docs#serp).
 
 Parameters:
 

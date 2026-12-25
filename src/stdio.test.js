@@ -423,6 +423,19 @@ describe('stdio server against a local API stub', () => {
     expect(requests.length).toBe(before);
   });
 
+  // Page limits are the API's (they may change), so the schema doesn't cap them.
+  test('serp sends large page and pages values to the API', async () => {
+    const result = await client.callTool({
+      name: 'webscraping_ai_serp',
+      arguments: { q: 'coffee', page: 4, pages: 4 },
+    });
+
+    expect(result.isError).toBeUndefined();
+    const url = lastRequest();
+    expect(url.searchParams.get('page')).toBe('4');
+    expect(url.searchParams.get('pages')).toBe('4');
+  });
+
   test('serp rejects a whitespace-only q with the shared error message', async () => {
     const before = requests.length;
     const result = await client.callTool({

@@ -268,7 +268,7 @@ it isn't sure how to spell a location, it can look up names with
 - HTML content retrieval with JavaScript rendering
 - Main page content as Markdown
 - CSS selector-based content extraction
-- Google search results (SERP) as parsed JSON, from a chosen location and up to 5 pages per call
+- Google search results (SERP) as parsed JSON, from a chosen location and several pages per call
 - Structured JSON for any public web page from its normal URL
 - Multiple proxy types (datacenter, residential, stealth, auto) with country selection
 - JavaScript rendering using headless Chrome/Chromium
@@ -530,7 +530,7 @@ The result holds one array per selector, in request order, each with the inner H
 
 Search Google and get parsed results as JSON: `organic_results` (`position`, `title`, `link`, `domain`, `displayed_link`, `snippet`, `date`), `related_searches`, `search_information` (including spelling corrections) and `pagination`. 10 results per page; `position` restarts at 1 on every page. Priced per results page returned (see [pricing](https://webscraping.ai/docs#serp)); failed searches are not charged. The scraping options below don't apply.
 
-Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. `pages` (1–5) fetches consecutive pages in one call as one de-duplicated list, billed per page returned.
+Every search runs from one fixed location: `location`, `lat` + `lon`, or `uule`, otherwise the capital of the `gl` country. So repeats and later pages are consistent. `gl` defaults to the location's country. `pages` fetches consecutive pages in one call as one de-duplicated list, billed per page returned; the API may return fewer pages (see `pagination`). The current `page`/`pages` limits are in the [API docs](https://webscraping.ai/docs#serp).
 
 Parameters:
 
@@ -538,8 +538,8 @@ Parameters:
 - `engine`: `google`, the default.
 - `gl`: two-letter country code. Defaults to the country of `location`, `lat`/`lon` or `uule`, otherwise `us`.
 - `hl`: two-letter language code, `en` by default.
-- `page`: integer 1–100, `1` by default; the API rejects values above 100 with a 400.
-- `pages`: integer, number of consecutive pages to fetch starting at `page`, 1–5 (`1` by default). Duplicates across pages are removed, `position` counts through the combined list (1..N) and each result gets a `page` field.
+- `page`: integer >= 1, the results page to fetch, `1` by default; the API checks the upper limit.
+- `pages`: integer, number of consecutive pages to fetch starting at `page` (`1` by default); the API may stop early. Duplicates across pages are removed, `position` counts through the combined list (1..N) and each result gets a `page` field.
 - `location`: where the search runs from: a canonical name (`Austin,Texas,United States`), a looser name (`Austin, TX`, or a local name of a large city such as `Москва`), or an `id` from `webscraping_ai_serp_locations`. Sent as-is. An unknown name returns a 400 that is not charged.
 - `uule`: Google-encoded location (`w+CAIQICI…` or `a+…`).
 - `lat`, `lon`: search origin in decimal degrees (sent as plain decimals with up to 7 fractional digits).
@@ -739,7 +739,7 @@ The following options can be used with all scraping tools (not with `webscraping
 - `js`: Execute on-page JavaScript using a headless browser (true by default)
 - `js_timeout`: Maximum JavaScript rendering time in ms (2000 by default, maximum is 20000)
 - `wait_for`: CSS selector to wait for before returning the page content
-- `proxy`: Type of proxy: `datacenter`, `residential`, `stealth` or `auto` (`residential` by default). Residential and stealth cost more than datacenter, see the pricing page. `auto` tries datacenter, then residential, then stealth in one request and bills only the tier that worked; it can't be combined with `custom_proxy`.
+- `proxy`: Type of proxy: `datacenter`, `residential`, `stealth` or `auto` (`residential` by default). Residential and stealth cost more than datacenter, see the pricing page. `auto` tries datacenter, then residential, then stealth in one request, moving up when a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty, and bills only the tier that worked; it can't be combined with `custom_proxy`.
 - `country`: Country of the proxy to use (US by default). Supported countries: us, gb, de, it, fr, ca, es, ru, jp, kr, in, hk, tr
 - `custom_proxy`: Your own proxy URL in "http://user:password@host:port" format
 - `device`: Type of device emulation. Supported values: desktop, mobile, tablet

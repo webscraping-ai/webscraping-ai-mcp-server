@@ -249,7 +249,7 @@ const commonOptionsSchema = {
   js: z.boolean().optional().default(DEFAULT_JS_RENDERING).describe(`Execute on-page JavaScript using a headless browser (${DEFAULT_JS_RENDERING} by default).`),
   js_timeout: z.number().min(1).max(20000).optional().default(DEFAULT_JS_TIMEOUT).describe(`Maximum JavaScript rendering time in ms (${DEFAULT_JS_TIMEOUT} by default, maximum is 20000).`),
   wait_for: z.string().optional().describe('CSS selector to wait for before returning the page content.'),
-  proxy: z.enum(['datacenter', 'residential', 'stealth', 'auto']).optional().default(DEFAULT_PROXY_TYPE).describe(`Type of proxy: datacenter, residential, stealth or auto (${DEFAULT_PROXY_TYPE} by default). Residential and stealth requests cost more than datacenter — see the pricing page. auto tries datacenter, then residential, then stealth in one request and bills only the tier that worked.`),
+  proxy: z.enum(['datacenter', 'residential', 'stealth', 'auto']).optional().default(DEFAULT_PROXY_TYPE).describe(`Type of proxy: datacenter, residential, stealth or auto (${DEFAULT_PROXY_TYPE} by default). Residential and stealth requests cost more than datacenter — see the pricing page. auto tries datacenter, then residential, then stealth in one request, moving up when a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty, and bills only the tier that worked.`),
   country: z.enum(['us', 'gb', 'de', 'it', 'fr', 'ca', 'es', 'ru', 'jp', 'kr', 'in', 'hk', 'tr']).optional().describe('Country of the proxy to use (US by default).'),
   custom_proxy: z.string().optional().describe('Your own proxy URL in "http://user:password@host:port" format.'),
   device: z.enum(['desktop', 'mobile', 'tablet']).optional().describe('Type of device emulation.'),
@@ -441,8 +441,10 @@ server.registerTool(
 );
 
 // No commonOptionsSchema: /serp ignores the scraping options (js, proxy, timeout...).
-// Location exclusivity and ranges (pages 1-5, radius 1-1000, lat/lon) are checked
-// by the server, whose 400 is not charged.
+// Location exclusivity and ranges (page, pages, radius, lat/lon) are checked by
+// the server, whose 400 is not charged. The page/pages text deliberately differs
+// from the hosted server's, which states the current page limit: limits may
+// change and live in the API docs, so this server doesn't repeat them.
 server.registerTool(
   'webscraping_ai_serp',
   toolConfig(
@@ -451,7 +453,7 @@ server.registerTool(
       'snippet, date), related_searches, search_information (including spelling corrections) and pagination. ' +
       '10 results per page; position restarts at 1 on every page. Every search runs from one fixed location ' +
       '(location, lat and lon, or uule; otherwise the capital of the gl country), so repeats and later pages stay ' +
-      'consistent. pages fetches up to 5 consecutive pages in one call as one de-duplicated list. Priced per ' +
+      'consistent. pages fetches consecutive pages in one call as one de-duplicated list. Priced per ' +
       'results page returned (see https://webscraping.ai/docs#serp); failed searches are not charged. Use it to ' +
       'find pages, then read them with webscraping_ai_text or the other tools.',
     {
@@ -462,11 +464,11 @@ server.registerTool(
           'uule, otherwise us.'
       ),
       hl: z.string().optional().describe('Two-letter language code for the results, e.g. en, de, fr (en by default).'),
-      page: z.number().int().min(1).optional().describe('Results page number, 10 results per page (1 by default).'),
+      page: z.number().int().min(1).optional().describe('Results page to fetch, 10 results per page (1 by default).'),
       pages: z.number().int().min(1).optional().describe(
-        'Number of consecutive results pages to fetch in one call, starting at page, from 1 to 5 (1 by default). ' +
-          'Duplicates across pages are removed, position counts through the combined list and each result gets a ' +
-          'page field.'
+        'Number of consecutive results pages to fetch in one call, starting at page (1 by default); the API may ' +
+          'stop early (see pagination). Duplicates across pages are removed, position counts through the combined ' +
+          'list and each result gets a page field.'
       ),
       location: z.string().optional().describe(
         'Where the search runs from: a location name such as Austin,Texas,United States or Austin, TX, or an id ' +

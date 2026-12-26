@@ -289,6 +289,7 @@ it isn't sure how to spell a location, it can look up names with
   - Get your API key from [WebScraping.AI](https://webscraping.ai)
 
 #### Optional Configuration
+- `WEBSCRAPING_AI_API_URL`: Base URL of the WebScraping.AI API (default: `https://api.webscraping.ai`)
 - `WEBSCRAPING_AI_CONCURRENCY_LIMIT`: Maximum number of concurrent requests (default: `5`)
 - `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE`: Type of proxy to use (default: `residential`)
 - `WEBSCRAPING_AI_DEFAULT_JS_RENDERING`: Enable/disable JavaScript rendering (default: `true`)

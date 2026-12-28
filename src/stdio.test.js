@@ -53,6 +53,10 @@ const DATA_PARSE_FAILED_BODY = {
 const UNSUPPORTED_MESSAGE =
   'Unsupported URL for /data. Supported sites: youtube, tiktok, x, linkedin, instagram, reddit. For other sites, use /ai/fields.';
 
+// The stub answers this 400 for a request that carries OVERSIZED.
+const OVERSIZED = 'oversized-';
+const LIMIT_MESSAGE = 'Over the API limit';
+
 const DATA_PROCESSING_BODY = {
   message: "We're processing the data structure of this site.",
   error_code: 'structure_processing',
@@ -65,12 +69,16 @@ describe('stdio server against a local API stub', () => {
   const requests = [];
 
   beforeAll(async () => {
-    // Large enough for /ai/* requests at the input caps.
+    // Large enough for oversized /ai/* requests.
     stub = http.createServer({ maxHeaderSize: 1024 * 1024 }, (req, res) => {
       requests.push(req.url);
       const path = new URL(req.url, 'http://stub').pathname;
       res.setHeader('Content-Type', 'application/json');
-      if (path === '/serp') res.end(JSON.stringify(SERP_BODY));
+      if (req.url.includes(OVERSIZED)) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ message: LIMIT_MESSAGE }));
+      }
+      else if (path === '/serp') res.end(JSON.stringify(SERP_BODY));
       else if (path === '/serp/locations') res.end(JSON.stringify(LOCATIONS_BODY));
       else if (path === '/data') {
         const target = new URL(req.url, 'http://stub').searchParams.get('url');
@@ -582,25 +590,16 @@ describe('stdio server against a local API stub', () => {
       ])
     );
 
-  test('question and fields advertise the API input caps; every url names the private-address 400', async () => {
+  test('schemas and descriptions state no exact API limits; every url names the private-address 400', async () => {
     const { tools } = await client.listTools();
-    const question = tools.find((t) => t.name === 'webscraping_ai_question').inputSchema.properties.question;
-    expect(question).toMatchObject({ type: 'string', maxLength: 10000 });
-    expect(question.description).toBe(
-      'Question or instructions to ask the LLM model about the target page (at most 10,000 characters).'
-    );
-
-    const fields = tools.find((t) => t.name === 'webscraping_ai_fields').inputSchema.properties.fields;
-    expect(fields).toMatchObject({
-      type: 'object',
-      maxProperties: 50,
-      propertyNames: { maxLength: 100 },
-      additionalProperties: { type: 'string', maxLength: 1000 },
-    });
-    expect(fields.description).toBe(
-      'Object mapping each output key to a plain-language instruction describing what to extract for it ' +
-        '(at most 50 fields; keys up to 100 characters, instructions up to 1,000).'
-    );
+    for (const tool of tools) {
+      const schema = JSON.stringify(tool.inputSchema);
+      expect(schema).not.toMatch(/"(maxLength|maxProperties|maxItems)"/);
+      // zod adds the safe-integer maximum to every int().
+      for (const [, max] of schema.matchAll(/"maximum":(\d+)/g))
+        expect(Number(max)).toBe(Number.MAX_SAFE_INTEGER);
+      expect(`${tool.description} ${schema}`).not.toMatch(/maximum is|at most \d|up to \d|from -?\d+ to \d/i);
+    }
 
     const withUrl = tools.filter((t) => t.inputSchema.properties.url);
     expect(withUrl).toHaveLength(7);
@@ -611,46 +610,42 @@ describe('stdio server against a local API stub', () => {
   });
 
   test.each([
-    ['a question over 10,000 characters', 'webscraping_ai_question', { question: 'q'.repeat(10001) }],
-    ['more than 50 fields', 'webscraping_ai_fields', { fields: fieldsOf(51, 3, 5) }],
-    ['a field key over 100 characters', 'webscraping_ai_fields', { fields: fieldsOf(1, 101, 5) }],
-    ['a field instruction over 1,000 characters', 'webscraping_ai_fields', { fields: fieldsOf(1, 3, 1001) }],
+    ['a long question', 'webscraping_ai_question', { question: `${OVERSIZED}${'q'.repeat(20000)}` }],
+    ['a large fields object', 'webscraping_ai_fields', { fields: { ...fieldsOf(100, 200, 2000), [OVERSIZED]: 'x' } }],
+  ])("sends %s and returns the API's own 400", async (_label, name, args) => {
+    const before = requests.length;
+    const result = await client.callTool({ name, arguments: { url: 'https://example.com', ...args } });
+    expect(requests.length).toBe(before + 1);
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      status_code: 400,
+      body: { message: LIMIT_MESSAGE },
+    });
+    for (const [key, value] of Object.entries(args)) {
+      const sent = lastRequest().searchParams.get(key);
+      expect(key === 'fields' ? JSON.parse(sent) : sent).toEqual(key === 'fields' ? value : String(value));
+    }
+  });
+
+  test.each(['timeout', 'js_timeout'])('sends a high %s as given (the API caps it)', async (key) => {
+    const { rejected, sent } = await callCounted('webscraping_ai_selected_multiple', {
+      url: 'https://example.com',
+      selectors: ['h1'],
+      [key]: 999999,
+    });
+    expect(rejected).toBe(false);
+    expect(sent).toBe(1);
+    expect(lastRequest().searchParams.get(key)).toBe('999999');
+  });
+
+  test.each([
+    ['a missing question', 'webscraping_ai_question', {}],
+    ['a non-string question', 'webscraping_ai_question', { question: 5 }],
+    ['a non-string field instruction', 'webscraping_ai_fields', { fields: { title: 5 } }],
   ])('rejects %s without calling the API', async (_label, name, args) => {
     const { rejected, sent } = await callCounted(name, { url: 'https://example.com', ...args });
     expect(rejected).toBe(true);
     expect(sent).toBe(0);
-  });
-
-  test('caps count code points, so 1,000 emoji is a valid instruction', async () => {
-    const { rejected, sent } = await callCounted('webscraping_ai_fields', {
-      url: 'https://example.com',
-      fields: { title: '\u{1F600}'.repeat(1000) },
-    });
-    expect(rejected).toBe(false);
-    expect(sent).toBe(1);
-  });
-
-  test('question at exactly 10,000 characters is sent', async () => {
-    const { rejected, sent } = await callCounted('webscraping_ai_question', {
-      url: 'https://example.com',
-      question: 'q'.repeat(10000),
-    });
-    expect(rejected).toBe(false);
-    expect(sent).toBe(1);
-    expect(lastRequest().pathname).toBe('/ai/question');
-    expect(lastRequest().searchParams.get('question')).toHaveLength(10000);
-  });
-
-  test('fields at exactly the caps (50 fields, 100-char keys, 1,000-char instructions) are sent', async () => {
-    const fields = fieldsOf(50, 100, 1000);
-    const { rejected, sent } = await callCounted('webscraping_ai_fields', {
-      url: 'https://example.com',
-      fields,
-    });
-    expect(rejected).toBe(false);
-    expect(sent).toBe(1);
-    expect(lastRequest().pathname).toBe('/ai/fields');
-    expect(JSON.parse(lastRequest().searchParams.get('fields'))).toEqual(fields);
   });
 
   test('selected_multiple sends selectors as repeated keys', async () => {
@@ -688,12 +683,10 @@ describe('stdio server against a local API stub', () => {
   });
 
   test.each([
-    [{ timeout: 25001 }],
     [{ timeout: 0 }],
-    [{ js_timeout: 20001 }],
     [{ js_timeout: 0 }],
     [{ headers: { Cookie: 1 } }],
-  ])('rejects out-of-range or mistyped options %j without calling the API', async (extra) => {
+  ])('rejects non-positive or mistyped options %j without calling the API', async (extra) => {
     const before = requests.length;
     let outcome;
     try {
@@ -797,8 +790,8 @@ describe('stdio server with content sandboxing on', () => {
 });
 
 describe.each([
-  ['above the schema bounds', '30000', '30000', 25000, 20000],
-  ['below the schema bounds', '0', '-5', 15000, 2000],
+  ['above the API limits', '30000', '30000', 30000, 30000],
+  ['not positive', '0', '-5', 15000, 2000],
   ['not numbers', 'abc', '1e', 15000, 2000],
 ])('stdio server with default timeouts %s', (_label, timeoutEnv, jsTimeoutEnv, timeout, jsTimeout) => {
   let client;
@@ -825,7 +818,7 @@ describe.each([
     await client?.close();
   });
 
-  test('advertises in-range defaults', async () => {
+  test('advertises defaults the schema accepts', async () => {
     const { tools } = await client.listTools();
     const props = tools.find((t) => t.name === 'webscraping_ai_html').inputSchema.properties;
     expect(props.timeout.default).toBe(timeout);

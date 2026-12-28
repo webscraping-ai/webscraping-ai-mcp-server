@@ -293,8 +293,8 @@ it isn't sure how to spell a location, it can look up names with
 - `WEBSCRAPING_AI_CONCURRENCY_LIMIT`: Maximum number of concurrent requests (default: `5`)
 - `WEBSCRAPING_AI_DEFAULT_PROXY_TYPE`: Type of proxy to use (default: `residential`)
 - `WEBSCRAPING_AI_DEFAULT_JS_RENDERING`: Enable/disable JavaScript rendering (default: `true`)
-- `WEBSCRAPING_AI_DEFAULT_TIMEOUT`: Maximum web page retrieval time in ms (default: `15000`, max: `25000`)
-- `WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT`: Maximum JavaScript rendering time in ms (default: `2000`, max: `20000`)
+- `WEBSCRAPING_AI_DEFAULT_TIMEOUT`: Maximum web page retrieval time in ms (default: `15000`; the API caps larger values)
+- `WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT`: Maximum JavaScript rendering time in ms (default: `2000`; the API caps larger values)
 
 #### Security Configuration
 
@@ -346,7 +346,7 @@ export WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT=2000
 
 ### 1. Question Tool (`webscraping_ai_question`)
 
-Ask questions about web page content. The `question` is at most 10,000 characters; a longer one gets an error and is not charged.
+Ask questions about web page content. An oversized `question` gets an error from the API and is not charged; the current limit is in the [API docs](https://webscraping.ai/docs#ai-question).
 
 ```json
 {
@@ -354,7 +354,7 @@ Ask questions about web page content. The `question` is at most 10,000 character
   "arguments": {
     "url": "https://example.com",
     "question": "What is the main topic of this page?",
-    "timeout": 25000,
+    "timeout": 15000,
     "js": true,
     "js_timeout": 2000,
     "wait_for": "p",
@@ -379,7 +379,7 @@ Example response:
 
 ### 2. Fields Tool (`webscraping_ai_fields`)
 
-Extract structured data from web pages based on instructions. `fields` holds at most 50 fields, with keys up to 100 characters and instructions up to 1,000; a larger object gets an error and is not charged.
+Extract structured data from web pages based on instructions. An oversized `fields` object (too many fields, or a key or instruction that is too long) gets an error from the API and is not charged; the current limits are in the [API docs](https://webscraping.ai/docs#ai-fields).
 
 ```json
 {
@@ -392,7 +392,7 @@ Extract structured data from web pages based on instructions. `fields` holds at 
       "description": "Extract the product description"
     },
     "js": true,
-    "timeout": 25000
+    "timeout": 15000
   }
 }
 ```
@@ -420,7 +420,7 @@ Get the full HTML of a web page with JavaScript rendering.
   "arguments": {
     "url": "https://example.com",
     "js": true,
-    "timeout": 25000,
+    "timeout": 15000,
     "wait_for": "p"
   }
 }
@@ -449,7 +449,7 @@ Get a web page's main content as Markdown, with boilerplate stripped and structu
   "arguments": {
     "url": "https://example.com",
     "js": true,
-    "timeout": 25000
+    "timeout": 15000
   }
 }
 ```
@@ -478,7 +478,7 @@ Extract content from a specific element using a CSS selector.
     "url": "https://example.com",
     "selector": "title",
     "js": true,
-    "timeout": 25000
+    "timeout": 15000
   }
 }
 ```
@@ -507,7 +507,7 @@ Extract content from multiple elements using CSS selectors.
     "url": "https://example.com",
     "selectors": ["title", "p"],
     "js": false,
-    "timeout": 25000
+    "timeout": 15000
   }
 }
 ```
@@ -544,7 +544,7 @@ Parameters:
 - `location`: where the search runs from: a canonical name (`Austin,Texas,United States`), a looser name (`Austin, TX`, or a local name of a large city such as `Москва`), or an `id` from `webscraping_ai_serp_locations`. Sent as-is. An unknown name returns a 400 that is not charged.
 - `uule`: Google-encoded location (`w+CAIQICI…` or `a+…`).
 - `lat`, `lon`: search origin in decimal degrees (sent as plain decimals with up to 7 fractional digits).
-- `radius`: integer, meters around `location` or `lat`/`lon`, 1–1000.
+- `radius`: integer, meters around `location` or `lat`/`lon`.
 - `disable_content_sandboxing` (boolean): with `WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true`, `true` returns the raw JSON without the security banner.
 
 `location`, `uule` and `lat`/`lon` are mutually exclusive, `lat` and `lon` go together, and `radius` needs `location` or `lat`/`lon`. The API checks these and the ranges, and its 400 is not charged.
@@ -623,9 +623,9 @@ With content sandboxing enabled, the banner's `Source:` line is the equivalent G
 
 ### 8. SERP Locations Tool (`webscraping_ai_serp_locations`)
 
-Look up names for the `location` parameter of `webscraping_ai_serp`. Returns up to 10 matching locations as JSON, most populous first. Pass a result's `canonical_name` (or `id`) as `location`. Matches English names (`petersburg`); local-language names work in `webscraping_ai_serp`'s `location` but aren't searched here. Free. The result is our own location catalog, so it is never wrapped in the sandbox banner.
+Look up names for the `location` parameter of `webscraping_ai_serp`. Returns matching locations as JSON, most populous first. Pass a result's `canonical_name` (or `id`) as `location`. Matches English names (`petersburg`); local-language names work in `webscraping_ai_serp`'s `location` but aren't searched here. Free. The result is our own location catalog, so it is never wrapped in the sandbox banner.
 
-Parameters: `q` (part of a location name; without it, the most populous locations are returned), `limit` (integer 1–10, `10` by default).
+Parameters: `q` (part of a location name; without it, the most populous locations are returned), `limit` (integer >= 1, `10` by default; the API checks the upper limit).
 
 ```json
 {
@@ -736,9 +736,9 @@ Every tool that takes a `url` refuses one that points to a private or internal a
 The following options can be used with all scraping tools (not with `webscraping_ai_serp`, `webscraping_ai_serp_locations`, `webscraping_ai_data` or `webscraping_ai_account`, which take their own parameters):
 
 - `headers`: HTTP headers to pass to the target page, as an object of strings, e.g. `{"Cookie": "session=some_id"}`
-- `timeout`: Maximum web page retrieval time in ms (15000 by default, maximum is 25000)
+- `timeout`: Maximum web page retrieval time in ms (15000 by default; the API caps larger values, see the [API docs](https://webscraping.ai/docs))
 - `js`: Execute on-page JavaScript using a headless browser (true by default)
-- `js_timeout`: Maximum JavaScript rendering time in ms (2000 by default, maximum is 20000)
+- `js_timeout`: Maximum JavaScript rendering time in ms (2000 by default; the API caps larger values)
 - `wait_for`: CSS selector to wait for before returning the page content
 - `proxy`: Type of proxy: `datacenter`, `residential`, `stealth` or `auto` (`residential` by default). Residential and stealth cost more than datacenter, see the pricing page. `auto` tries datacenter, then residential, then stealth in one request, moving up when a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty, and bills only the tier that worked; it can't be combined with `custom_proxy`.
 - `country`: Country of the proxy to use (US by default). Supported countries: us, gb, de, it, fr, ca, es, ru, jp, kr, in, hk, tr

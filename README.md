@@ -82,7 +82,7 @@ use the same URL. Check your client's docs for where its config lives.
 
 ## Local stdio server
 
-The stdio server needs an API key from your
+The stdio server requires Node.js 22 or newer and an API key from your
 [dashboard](https://webscraping.ai/dashboard). Set
 `WEBSCRAPING_AI_ENABLE_CONTENT_SANDBOXING=true` as well: agents read pages that
 other people wrote, and the [sandbox banner](#security-configuration) marks

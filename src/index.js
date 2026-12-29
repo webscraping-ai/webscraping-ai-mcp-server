@@ -16,15 +16,15 @@ const WEBSCRAPING_AI_API_URL = process.env.WEBSCRAPING_AI_API_URL || 'https://ap
 const CONCURRENCY_LIMIT = Number(process.env.WEBSCRAPING_AI_CONCURRENCY_LIMIT || 5);
 const DEFAULT_PROXY_TYPE = process.env.WEBSCRAPING_AI_DEFAULT_PROXY_TYPE || 'residential';
 const DEFAULT_JS_RENDERING = process.env.WEBSCRAPING_AI_DEFAULT_JS_RENDERING !== 'false';
-// Kept within the schema bounds below (the API caps larger values anyway), so the
-// advertised default is always a value the schema accepts back. A non-numeric or
-// non-positive value falls back to the built-in default.
-function envMs(value, fallback, max) {
+// A non-numeric or non-positive value falls back to the built-in default, so the
+// advertised default is always a value the schema below accepts back. The API
+// caps larger values.
+function envMs(value, fallback) {
   const n = Number(value);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+  return Number.isFinite(n) && n >= 1 ? n : fallback;
 }
-const DEFAULT_TIMEOUT = envMs(process.env.WEBSCRAPING_AI_DEFAULT_TIMEOUT || 15000, 15000, 25000);
-const DEFAULT_JS_TIMEOUT = envMs(process.env.WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT || 2000, 2000, 20000);
+const DEFAULT_TIMEOUT = envMs(process.env.WEBSCRAPING_AI_DEFAULT_TIMEOUT || 15000, 15000);
+const DEFAULT_JS_TIMEOUT = envMs(process.env.WEBSCRAPING_AI_DEFAULT_JS_TIMEOUT || 2000, 2000);
 
 // Validate required environment variables
 if (!WEBSCRAPING_AI_API_KEY) {
@@ -232,7 +232,11 @@ const server = new McpServer({
 // Tool metadata + annotations (MCP directory review criteria ask for them).
 // No tool changes data on our side or the target's (spent credits are billing,
 // not a destructive side effect); all but account and serp_locations reach the open web. Titles,
-// descriptions and annotations match the remote server (app/services/mcp_tools.rb).
+// descriptions and annotations match the remote server (app/services/mcp_tools.rb),
+// except that this server deliberately states and enforces no exact API limits:
+// they may change and live in the API docs (https://webscraping.ai/docs). The API
+// caps larger timeouts and rejects other out-of-range or oversized input, and its
+// error reaches the caller.
 function toolConfig(title, description, inputSchema, openWorldHint = true) {
   return {
     title,
@@ -245,9 +249,9 @@ function toolConfig(title, description, inputSchema, openWorldHint = true) {
 // Common options schema for all tools
 const commonOptionsSchema = {
   headers: z.record(z.string(), z.string()).optional().describe('HTTP headers to pass to the target page, e.g. {"Cookie": "session=some_id"}.'),
-  timeout: z.number().min(1).max(25000).optional().default(DEFAULT_TIMEOUT).describe(`Maximum web page retrieval time in ms (${DEFAULT_TIMEOUT} by default, maximum is 25000).`),
+  timeout: z.number().min(1).optional().default(DEFAULT_TIMEOUT).describe(`Maximum web page retrieval time in ms (${DEFAULT_TIMEOUT} by default; the API caps larger values).`),
   js: z.boolean().optional().default(DEFAULT_JS_RENDERING).describe(`Execute on-page JavaScript using a headless browser (${DEFAULT_JS_RENDERING} by default).`),
-  js_timeout: z.number().min(1).max(20000).optional().default(DEFAULT_JS_TIMEOUT).describe(`Maximum JavaScript rendering time in ms (${DEFAULT_JS_TIMEOUT} by default, maximum is 20000).`),
+  js_timeout: z.number().min(1).optional().default(DEFAULT_JS_TIMEOUT).describe(`Maximum JavaScript rendering time in ms (${DEFAULT_JS_TIMEOUT} by default; the API caps larger values).`),
   wait_for: z.string().optional().describe('CSS selector to wait for before returning the page content.'),
   proxy: z.enum(['datacenter', 'residential', 'stealth', 'auto']).optional().default(DEFAULT_PROXY_TYPE).describe(`Type of proxy: datacenter, residential, stealth or auto (${DEFAULT_PROXY_TYPE} by default). Residential and stealth requests cost more than datacenter — see the pricing page. auto tries datacenter, then residential, then stealth in one request, moving up when a tier is refused, a datacenter attempt times out with time left for the next tier, or an HTML page request comes back empty, and bills only the tier that worked.`),
   country: z.enum(['us', 'gb', 'de', 'it', 'fr', 'ca', 'es', 'ru', 'jp', 'kr', 'in', 'hk', 'tr']).optional().describe('Country of the proxy to use (US by default).'),
@@ -263,22 +267,6 @@ const urlSchema = z.string().describe(
     'cloud metadata, internal hostnames) is refused with a 400 and not charged.'
 );
 
-// The API's /ai/* input caps. Checked here too, so an oversized call fails
-// before any request is made.
-const MAX_QUESTION_LENGTH = 10000;
-const MAX_FIELDS = 50;
-const MAX_FIELD_NAME_LENGTH = 100;
-const MAX_FIELD_INSTRUCTION_LENGTH = 1000;
-
-// A string of at most `max` characters, counted in code points like the API and
-// JSON Schema's maxLength (zod's .max() counts UTF-16 units, so an emoji would
-// count twice).
-const cappedString = (max) =>
-  z
-    .string()
-    .refine((s) => [...s].length <= max, { message: `At most ${max} characters` })
-    .meta({ maxLength: max });
-
 // Define and register tools
 server.registerTool(
   'webscraping_ai_question',
@@ -291,8 +279,8 @@ server.registerTool(
       'or webscraping_ai_text to read or reason over the whole page yourself. API docs: https://webscraping.ai/docs#ai-question',
     {
       url: urlSchema,
-      question: cappedString(MAX_QUESTION_LENGTH).describe(
-        'Question or instructions to ask the LLM model about the target page (at most 10,000 characters).'
+      question: z.string().describe(
+        'Question or instructions to ask the LLM model about the target page. An oversized question gets an error and is not charged.'
       ),
       ...commonOptionsSchema
     }
@@ -318,14 +306,10 @@ server.registerTool(
     {
       url: urlSchema,
       fields: z
-        .record(cappedString(MAX_FIELD_NAME_LENGTH), cappedString(MAX_FIELD_INSTRUCTION_LENGTH))
-        .refine((fields) => Object.keys(fields).length <= MAX_FIELDS, {
-          message: `At most ${MAX_FIELDS} fields`
-        })
-        .meta({ maxProperties: MAX_FIELDS })
+        .record(z.string(), z.string())
         .describe(
-          'Object mapping each output key to a plain-language instruction describing what to extract for it ' +
-            '(at most 50 fields; keys up to 100 characters, instructions up to 1,000).'
+          'Object mapping each output key to a plain-language instruction describing what to extract for it. ' +
+            'An oversized object (too many fields, or a key or instruction that is too long) gets an error and is not charged.'
         ),
       ...commonOptionsSchema
     }
@@ -442,9 +426,7 @@ server.registerTool(
 
 // No commonOptionsSchema: /serp ignores the scraping options (js, proxy, timeout...).
 // Location exclusivity and ranges (page, pages, radius, lat/lon) are checked by
-// the server, whose 400 is not charged. The page/pages text deliberately differs
-// from the hosted server's, which states the current page limit: limits may
-// change and live in the API docs, so this server doesn't repeat them.
+// the server, whose 400 is not charged.
 server.registerTool(
   'webscraping_ai_serp',
   toolConfig(
@@ -479,14 +461,14 @@ server.registerTool(
         'Google-encoded location (w+CAIQICI… or a+…). Cannot be combined with location, lat or lon.'
       ),
       lat: z.number().finite().optional().describe(
-        'Latitude of the search origin in decimal degrees, from -90 to 90. Requires lon; cannot be combined with ' +
+        'Latitude of the search origin in decimal degrees. Requires lon; cannot be combined with ' +
           'location or uule.'
       ),
       lon: z.number().finite().optional().describe(
-        'Longitude of the search origin in decimal degrees, from -180 to 180. Requires lat; cannot be combined ' +
+        'Longitude of the search origin in decimal degrees. Requires lat; cannot be combined ' +
           'with location or uule.'
       ),
-      radius: z.number().int().min(1).optional().describe('Radius in meters around location or lat/lon, from 1 to 1000.'),
+      radius: z.number().int().min(1).optional().describe('Radius in meters around location or lat/lon.'),
       disable_content_sandboxing: z.boolean().optional().describe(
         'Return the raw result without the external-content security boundaries that guard against prompt ' +
           'injection (false by default).'
@@ -523,7 +505,7 @@ server.registerTool(
   'webscraping_ai_serp_locations',
   toolConfig(
     'Look Up Search Locations',
-    'Look up names for the location parameter of webscraping_ai_serp. Returns up to 10 matching locations as ' +
+    'Look up names for the location parameter of webscraping_ai_serp. Returns matching locations as ' +
       'JSON, most populous first, each with id, name, canonical_name (pass it as location), country_code, ' +
       'target_type (e.g. City, State, Country), reach (approximate population) and gps ([longitude, latitude]). ' +
       'Matches English names, e.g. petersburg. Free. API docs: https://webscraping.ai/docs#serp-locations',
@@ -532,7 +514,7 @@ server.registerTool(
         'Part of a location name, e.g. austin. Without it, the most populous locations are returned.'
       ),
       limit: z.number().int().min(1).optional().describe(
-        'Maximum number of locations to return, from 1 to 10 (10 by default).'
+        'Maximum number of locations to return (10 by default).'
       )
     },
     false
